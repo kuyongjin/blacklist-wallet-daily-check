@@ -1,9 +1,14 @@
 import json
+import re
 import urllib.request
 import pandas as pd
 
 # OpenSanctions '제재(Sanctions)' 데이터셋 URL (스트리밍용 JSON)
 url = "https://data.opensanctions.org/datasets/latest/sanctions/entities.ftm.json"
+
+# 거래소 공용 입금 주소(XRP · XLM · BNB · IOST 등)는 주소 뒤에 "(Address tag 102334770)" 처럼 메모 태그가 붙어 온다.
+# 제재 대상은 그 태그(고객 한 명)이지 주소 전체가 아니다 → 태그를 버리지 않고 「메모태그」 칸에 따로 남긴다.
+TAG_RE = re.compile(r"\(\s*(?:address|destination|memo)?\s*(?:tag|memo)\s*[:#]?\s*([^)]+?)\s*\)", re.I)
 
 def main():
     print("OpenSanctions 데이터 다운로드 및 분석 중...")
@@ -28,8 +33,10 @@ def main():
                     for coin in currencies:
                         coin = coin.upper()
                         
-                        # 1. 주소 클렌징: 데스티네이션 태그 등 괄호 '(' 앞까지만 추출하고 공백 제거
+                        # 1. 주소 클렌징: 괄호 '(' 앞까지만 주소로, 괄호 안 메모 태그는 따로 보관
                         clean_addr = addr.split("(")[0].strip()
+                        m = TAG_RE.search(addr)
+                        tag = m.group(1).strip() if m else ""
                         
                         # 2. UNKNOWN 코인 추론 및 노이즈 제거 로직
                         if coin == "UNKNOWN":
@@ -48,10 +55,11 @@ def main():
                         elif coin == "XBT":
                             coin = "BTC"
                             
-                        wallets.append([f"{coin}(OS제재지갑)", clean_addr])
+                        wallets.append([f"{coin}(OS제재지갑)", clean_addr, tag])
 
     # 데이터프레임 변환 및 중복 제거
-    df = pd.DataFrame(wallets, columns=["코인명(OpenSanctions)", "지갑주소"])
+    # 「메모태그」: 비어 있으면 주소 전체가 제재 대상, 값이 있으면 그 주소의 해당 태그만 제재 대상(공용 입금 주소)
+    df = pd.DataFrame(wallets, columns=["코인명(OpenSanctions)", "지갑주소", "메모태그"])
     df = df.drop_duplicates().sort_values(by=["코인명(OpenSanctions)", "지갑주소"])
 
     # 고정 파일명으로 저장 (매일 덮어쓰기)
