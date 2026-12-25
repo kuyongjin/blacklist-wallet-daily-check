@@ -1,4 +1,4 @@
-# OpenSanctions 제재 지갑 주소 추출 스크립트
+OFAC 제재 지갑 주소 추출 스크립트
 
 OpenSanctions의 공개 제재 데이터에서 암호화폐 지갑 주소(BTC, EVM, TRX, XRP)를 추출해 CSV로 저장하는 스크립트입니다.
 
