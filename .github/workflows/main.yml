@@ -23,7 +23,7 @@ jobs:
       - name: Generate address list
         run: python generate_ofac.py
 
-            - name: Commit and push if changed
+      - name: Commit and push if changed
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
