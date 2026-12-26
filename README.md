@@ -5,5 +5,6 @@ GitHub Actions가 매일 실행하고, 목록이 바뀐 날만 커밋합니다.
 
 - 출력: `ofac_sdn_crypto_addresses.csv` (`currency, address, source`)
 - 데이터 출처: U.S. Department of the Treasury, Office of Foreign Assets Control (OFAC) SDN List
+- 설명(Remarks)이 길어 `SDN.CSV` 에서 잘린 부분은 `SDN_COMMENTS.CSV` 를 이어 붙여 읽습니다.
 - 실행: `python generate_ofac.py`
 - 참고용입니다. 실제 제재 스크리닝에는 OFAC 공식 목록을 직접 확인하세요.

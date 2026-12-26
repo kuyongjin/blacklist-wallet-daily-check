@@ -2,6 +2,7 @@
 
 데이터 출처: U.S. Department of the Treasury, OFAC SDN List (공개 정부 자료)
 SDN.CSV 의 마지막 열(Remarks)에 "Digital Currency Address - <코인> <주소>" 형태로 기재된다.
+Remarks 가 길면 SDN.CSV 에서는 중간에 잘리고, 나머지가 SDN_COMMENTS.CSV 에 이어진다 → 번호(ent_num)로 이어 붙인 뒤 읽는다.
 """
 import csv
 import io
@@ -13,6 +14,10 @@ import urllib.request
 SDN_URLS = [
     "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV",
     "https://www.treasury.gov/ofac/downloads/sdn.csv",
+]
+COMMENTS_URLS = [
+    "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN_COMMENTS.CSV",
+    "https://www.treasury.gov/ofac/downloads/sdn_comments.csv",
 ]
 OUTPUT = "ofac_sdn_crypto_addresses.csv"
 SOURCE = "OFAC SDN"
@@ -54,9 +59,9 @@ def is_valid(coin: str, addr: str) -> bool:
 PATTERN = re.compile(r"Digital Currency Address\s*-\s*([A-Za-z0-9]+)\s+([^\s;]+)")
 
 
-def download() -> str:
+def download(urls: list[str]) -> str:
     last_error = None
-    for url in SDN_URLS:
+    for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=60) as resp:
@@ -67,13 +72,22 @@ def download() -> str:
     raise SystemExit(f"모든 주소에서 다운로드에 실패했습니다: {last_error}")
 
 
-def extract(text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+def join_remarks(sdn: str, comments: str) -> list[str]:
+    """번호마다 잘린 Remarks 에 이어지는 글을 붙인다."""
+    remarks = {}
+    for record in csv.reader(io.StringIO(sdn)):
+        if len(record) >= 12 and record[0].strip().isdigit():
+            remarks[record[0].strip()] = record[-1]  # 빈칸도 그대로 — 주소 앞에서 잘렸을 수 있다
+    for record in csv.reader(io.StringIO(comments)):
+        if len(record) >= 2 and record[0].strip() in remarks:
+            remarks[record[0].strip()] += record[1]
+    return list(remarks.values())
+
+
+def extract(texts: list[str]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     seen = {}
     rejected = set()
-    for record in csv.reader(io.StringIO(text)):
-        if not record:
-            continue
-        remarks = record[-1]  # SDN.CSV 는 Remarks 가 마지막 열
+    for remarks in texts:
         for coin, addr in PATTERN.findall(remarks):
             coin = coin.upper()
             if coin == "XBT":
@@ -89,7 +103,10 @@ def extract(text: str) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
 
 
 def main() -> None:
-    rows, rejected = extract(download())
+    comments = download(COMMENTS_URLS)
+    if not comments.strip():
+        raise SystemExit("SDN_COMMENTS.CSV 가 비었습니다. 주소가 잘린 채 저장되지 않게 멈춥니다.")
+    rows, rejected = extract(join_remarks(download(SDN_URLS), comments))
     for coin, addr in rejected:
         print(f"제외(형식 불일치): {coin} {addr}", file=sys.stderr)
     if not rows:
